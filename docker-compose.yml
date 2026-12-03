@@ -1,0 +1,9 @@
+# Despliegue productivo
+services:
+  api:
+    build: .
+    image: inventarioapi:prod
+    container_name: inventarioapi-prod
+    ports:
+      - "8082:8080"
+    restart: unless-stopped

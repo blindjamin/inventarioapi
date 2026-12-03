@@ -1,0 +1,63 @@
+pipeline {
+    agent any
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'qa', url: 'https://github.com/blindjamin/inventarioapi.git'
+            }
+        }
+        stage('Build') {
+            steps {
+                sh 'mvn -B clean compile'
+            }
+        }
+        stage('Tests') {
+            steps {
+                sh 'mvn -B test'
+            }
+            post {
+                always {
+                    junit 'target/surefire-reports/*.xml'
+                }
+            }
+        }
+        stage('SonarQube') {
+            steps {
+                withSonarQubeEnv('sonarqube') {
+                    sh 'mvn -B sonar:sonar -Dsonar.projectKey=inventarioapi-qa -Dsonar.projectName=inventarioapi-qa'
+                }
+                timeout(time: 10, unit: 'MINUTES') {
+                    script {
+                        def qg = waitForQualityGate abortPipeline: false
+                        if (qg.status != 'OK') {
+                            unstable("Quality Gate: ${qg.status} (QA continúa)")
+                        }
+                    }
+                }
+            }
+        }
+        stage('DependencyCheck') {
+            steps {
+                sh 'mvn -B package -DskipTests'
+                withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
+                    sh 'dependency-check --project inventarioapi --scan . --exclude "**/target/**" --format HTML --format XML --out target/dependency-check --data /var/jenkins_home/dependency-check-data --nvdApiKey "$NVD_API_KEY"'
+                }
+                dependencyCheckPublisher pattern: 'target/dependency-check/dependency-check-report.xml'
+                archiveArtifacts artifacts: 'target/dependency-check/*.html', allowEmptyArchive: true
+            }
+        }
+        stage('Packaging') {
+            steps {
+                sh 'docker build -t inventarioapi:qa .'
+            }
+        }
+        stage('Deploy') {
+            steps {
+                sh 'docker rm -f inventarioapi-qa || true'
+                sh 'docker run -d --name inventarioapi-qa -p 8081:8080 inventarioapi:qa'
+                sh 'sleep 25'
+                sh 'docker logs inventarioapi-qa'
+            }
+        }
+    }
+}
