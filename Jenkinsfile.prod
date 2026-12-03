@@ -24,7 +24,7 @@ pipeline {
         stage('SonarQube') {
             steps {
                 withSonarQubeEnv('sonarqube') {
-                    sh 'mvn -B sonar:sonar -Dsonar.projectKey=inventarioapi-prod -Dsonar.projectName=inventarioapi-prod'
+                    sh 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=inventarioapi-prod -Dsonar.projectName=inventarioapi-prod'
                 }
                 timeout(time: 10, unit: 'MINUTES') {
                     script {
